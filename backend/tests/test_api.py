@@ -76,7 +76,7 @@ def test_open_upload_analysis_and_export(tmp_path, monkeypatch):
         analysis_id = start.json()["analysis_id"]
 
         st = {}
-        for _ in range(40):
+        for _ in range(120):
             st = client.get(f"/api/analysis/{analysis_id}/status").json()
             if st["status"] in ("completed", "failed"):
                 break

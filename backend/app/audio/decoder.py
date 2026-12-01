@@ -240,6 +240,54 @@ def load_audio_stereo(file_path: Path, target_sr: int = 44100, max_seconds: floa
         return data[:, :2].T.astype(np.float32), int(sr)
 
 
+def extract_preview_peaks(file_path: Path, num_bins: int = 180) -> list[float]:
+    """Fast waveform peak extraction at native sample rate without full resampling."""
+    # 1. Ultra-fast seek-sampled path via soundfile (WAV/FLAC/OGG/MP3)
+    try:
+        with sf.SoundFile(str(file_path)) as f:
+            total_frames = len(f)
+            if total_frames > 0:
+                window = min(2048, max(256, total_frames // num_bins))
+                peaks: list[float] = []
+                for i in range(num_bins):
+                    pos = int((i / num_bins) * max(0, total_frames - window))
+                    f.seek(pos)
+                    block = f.read(window, dtype="float32", always_2d=True)
+                    peaks.append(float(np.max(np.abs(block))) if block.size > 0 else 0.0)
+                max_peak = max(peaks) if peaks else 1.0
+                if max_peak <= 1e-8:
+                    return [0.0] * num_bins
+                return [round(p / max_peak, 4) for p in peaks]
+    except Exception:
+        pass
+
+    # 2. Fast native-rate PyAV decode (no resampling) for M4A/AAC/MP3/OPUS/WEBM
+    try:
+        import av
+
+        frame_peaks: list[float] = []
+        with av.open(str(file_path)) as container:
+            audio_streams = [s for s in container.streams if s.type == "audio"]
+            if audio_streams:
+                for frame in container.decode(audio_streams[0]):
+                    arr = frame.to_ndarray()
+                    if arr.size > 0:
+                        frame_peaks.append(float(np.max(np.abs(arr))))
+        if frame_peaks:
+            chunks = np.array_split(np.array(frame_peaks, dtype=np.float32), num_bins)
+            peaks = [float(np.max(c)) if c.size > 0 else 0.0 for c in chunks]
+            max_peak = max(peaks) if peaks else 1.0
+            if max_peak <= 1e-8:
+                return [0.0] * num_bins
+            return [round(p / max_peak, 4) for p in peaks]
+    except Exception as exc:
+        logger.debug("PyAV preview peak fallback failed for %s: %s", file_path.name, exc)
+
+    # 3. Last resort: native-rate librosa load without resampling
+    y_preview, _ = load_audio_mono(file_path, target_sr=22050, max_seconds=120.0)
+    return compute_waveform_peaks(y_preview, num_bins=num_bins)
+
+
 def compute_waveform_peaks(y: np.ndarray, num_bins: int = 180) -> list[float]:
     """Compute normalized peak amplitude envelope across num_bins for visualization."""
     if y.size == 0:

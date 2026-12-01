@@ -7,9 +7,8 @@ from fastapi.responses import FileResponse
 
 from app.audio.decoder import (
     SUPPORTED_EXTENSIONS,
-    compute_waveform_peaks,
+    extract_preview_peaks,
     is_supported_filename,
-    load_audio_mono,
     probe_audio_metadata,
 )
 from app.core.config import settings
@@ -63,8 +62,7 @@ async def upload_audio(file: UploadFile = File(...)):
             )
 
         duration, sample_rate, channels = probe_audio_metadata(dest_path)
-        y_preview, _ = load_audio_mono(dest_path, target_sr=16000)
-        peaks = compute_waveform_peaks(y_preview, num_bins=180)
+        peaks = extract_preview_peaks(dest_path, num_bins=180)
     except HTTPException:
         raise
     except Exception as exc:

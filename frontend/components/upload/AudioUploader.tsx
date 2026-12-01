@@ -176,7 +176,10 @@ export function AudioUploader() {
                   Uploading {selectedFile.name}
                 </p>
                 <p className="text-xs text-[#94A3B8]">
-                  {formatBytes(selectedFile.size)} · Decoding audio stream...
+                  {formatBytes(selectedFile.size)} ·{" "}
+                  {uploadProgress >= 100
+                    ? "Extracting audio metadata & waveform preview..."
+                    : "Uploading audio to server..."}
                 </p>
               </div>
             </div>

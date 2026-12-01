@@ -89,6 +89,7 @@ export function uploadAudioWithProgress(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", resolveApiUrl("/api/audio/upload"));
+    xhr.timeout = 120000;
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {
@@ -118,6 +119,14 @@ export function uploadAudioWithProgress(
       reject(
         new Error(
           `Cannot reach SONIQ AI backend at ${API_BASE_URL}. Ensure the FastAPI server is running.`
+        )
+      );
+    };
+
+    xhr.ontimeout = () => {
+      reject(
+        new Error(
+          `Upload timed out waiting for ${API_BASE_URL}. If the server was sleeping, please try again in a few seconds.`
         )
       );
     };
