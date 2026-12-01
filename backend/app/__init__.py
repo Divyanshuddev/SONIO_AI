@@ -1,0 +1,1 @@
+"""SONIQ AI backend package."""
