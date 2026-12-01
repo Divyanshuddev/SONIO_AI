@@ -8,6 +8,7 @@ import numpy as np
 
 from app.audio.decoder import (
     compute_waveform_peaks,
+    load_audio_mono,
     load_audio_stereo,
     probe_audio_metadata,
 )
@@ -71,12 +72,10 @@ def run_full_analysis_pipeline(
         stages[idx]["message"] = message
         progress_callback(stages[idx]["stage"], progress, stages)
 
-    # 1. Decoding audio (single-pass stereo decode -> mono downmix to halve RAM & time)
+    # 1. Decoding audio (16 kHz mono for low-RAM MIR; stereo loaded only for Stage 8 production)
     mark_stage(0, "in_progress", "Loading and decoding audio waveform...", 8)
     duration, orig_sr, orig_channels = probe_audio_metadata(file_path)
-    y_stereo, sr_stereo = load_audio_stereo(file_path, target_sr=22050, max_seconds=360.0)
-    sr_mono = sr_stereo
-    y_mono = np.mean(y_stereo, axis=0).astype(np.float32)
+    y_mono, sr_mono = load_audio_mono(file_path, target_sr=16000, max_seconds=360.0)
     waveform_peaks = compute_waveform_peaks(y_mono, num_bins=180)
     mark_stage(0, "completed", f"Decoded {duration:.1f}s ({orig_sr} Hz, {orig_channels}ch).", 15)
 
@@ -95,6 +94,7 @@ def run_full_analysis_pipeline(
     # 4. Analyzing rhythm
     mark_stage(3, "in_progress", "Tracking tempo, beats, downbeats, and groove swing...", 56)
     rhythm = analyze_rhythm(y_mono, features["y_percussive"], sr_mono, duration)
+    features.pop("y_percussive", None)
     mark_stage(3, "completed", f"Tempo {rhythm['bpm']} BPM ({rhythm['time_signature']}).", 62)
 
     # 5. Detecting key and chords
@@ -123,10 +123,15 @@ def run_full_analysis_pipeline(
         centroid=features["spectral_centroid"],
     )
     mark_stage(5, "completed", f"Segmented into {structure['section_count']} sections.", 83)
+    theory_res.pop("chroma", None)
+    features.pop("mfcc", None)
+    features.pop("spectral_centroid", None)
 
     # 7. Analyzing vocals
     mark_stage(6, "in_progress", "Analyzing vocal band prominence & Whisper transcription...", 88)
     vocals = analyze_vocals(file_path, features["y_harmonic"], sr_mono, duration)
+    features.pop("y_harmonic", None)
+    gc.collect()
     if vocals["vocals_detected"]:
         instruments.append(
             {
@@ -149,8 +154,9 @@ def run_full_analysis_pipeline(
         )
     mark_stage(6, "completed", vocals["lyrics_status"], 93)
 
-    # 8. Generating final report
+    # 8. Generating final report (45s stereo window keeps peak RAM well under 512 MB)
     mark_stage(7, "in_progress", "Estimating production mix characteristics & assembling report...", 97)
+    y_stereo, sr_stereo = load_audio_stereo(file_path, target_sr=32000, max_seconds=45.0)
     production = analyze_production(y_mono, y_stereo, sr_mono, sr_stereo, features)
     del y_stereo
     gc.collect()

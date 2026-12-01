@@ -109,9 +109,10 @@ def analyze_production(
     else:
         sat_char = "Clean / Low Harmonic Distortion"
 
-    # 7-band EQ profile
-    stft_pow = np.abs(librosa.stft(y_mono, n_fft=4096, hop_length=1024)) ** 2
-    freqs = librosa.fft_frequencies(sr=sr_mono, n_fft=4096)
+    # 7-band EQ profile (sampled on up to 60s window at n_fft=2048 to keep RAM low)
+    y_eq = y_mono[: min(len(y_mono), sr_mono * 60)]
+    stft_pow = np.abs(librosa.stft(y_eq, n_fft=2048, hop_length=1024)) ** 2
+    freqs = librosa.fft_frequencies(sr=sr_mono, n_fft=2048)
     bands = [
         ("Sub Bass", 20, 60),
         ("Bass", 60, 250),

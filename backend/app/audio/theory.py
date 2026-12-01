@@ -65,7 +65,20 @@ def analyze_music_theory(
 ) -> dict[str, Any]:
     """Estimate key, scale, chord progression timeline, melody contour, and bassline."""
     hop_length = 1024
-    chroma = librosa.feature.chroma_cqt(y=y_harmonic, sr=sr, hop_length=hop_length)
+    chunk_len = sr * 60
+    if y_harmonic.size <= chunk_len:
+        chroma = librosa.feature.chroma_cqt(y=y_harmonic, sr=sr, hop_length=hop_length)
+    else:
+        chroma_parts = [
+            librosa.feature.chroma_cqt(
+                y=y_harmonic[s : min(y_harmonic.size, s + chunk_len)],
+                sr=sr,
+                hop_length=hop_length,
+            )
+            for s in range(0, y_harmonic.size, chunk_len)
+            if min(y_harmonic.size, s + chunk_len) - s >= hop_length * 2
+        ]
+        chroma = np.hstack(chroma_parts) if chroma_parts else librosa.feature.chroma_cqt(y=y_harmonic, sr=sr, hop_length=hop_length)
     chroma_sum = np.mean(chroma, axis=1)
     if np.linalg.norm(chroma_sum) > 0:
         chroma_norm = chroma_sum / np.linalg.norm(chroma_sum)

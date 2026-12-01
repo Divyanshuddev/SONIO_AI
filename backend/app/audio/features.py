@@ -4,20 +4,44 @@ import librosa
 import numpy as np
 
 
+def _chunked_hpss(y: np.ndarray, sr: int, n_fft: int = 1024, hop_length: int = 1024) -> tuple[np.ndarray, np.ndarray]:
+    """Run HPSS in 60s chunks so peak memory stays small on 512 MB containers."""
+    chunk_len = max(sr * 60, n_fft * 4)
+    if y.size <= chunk_len:
+        stft_c = librosa.stft(y, n_fft=n_fft, hop_length=hop_length)
+        mh, mp = librosa.decompose.hpss(np.abs(stft_c), kernel_size=11, mask=True)
+        yh = librosa.istft(stft_c * mh, n_fft=n_fft, hop_length=hop_length, length=len(y)).astype(np.float32)
+        del mh
+        yp = librosa.istft(stft_c * mp, n_fft=n_fft, hop_length=hop_length, length=len(y)).astype(np.float32)
+        del stft_c, mp
+        return yh, yp
+
+    y_harm = np.empty_like(y, dtype=np.float32)
+    y_perc = np.empty_like(y, dtype=np.float32)
+    for start in range(0, y.size, chunk_len):
+        end = min(y.size, start + chunk_len)
+        seg = y[start:end]
+        if seg.size < n_fft:
+            y_harm[start:end] = seg
+            y_perc[start:end] = 0.0
+            continue
+        stft_c = librosa.stft(seg, n_fft=n_fft, hop_length=hop_length)
+        mh, mp = librosa.decompose.hpss(np.abs(stft_c), kernel_size=11, mask=True)
+        y_harm[start:end] = librosa.istft(stft_c * mh, n_fft=n_fft, hop_length=hop_length, length=seg.size).astype(np.float32)
+        del mh
+        y_perc[start:end] = librosa.istft(stft_c * mp, n_fft=n_fft, hop_length=hop_length, length=seg.size).astype(np.float32)
+        del stft_c, mp
+    return y_harm, y_perc
+
+
 def extract_core_features(y: np.ndarray, sr: int) -> dict[str, Any]:
     """Extract real spectral, harmonic/percussive, loudness, and dynamic range features."""
     eps = 1e-9
     hop_length = 1024
-
-    # Compute STFT once (n_fft=1024, hop=1024) and reuse magnitude spectrogram across all descriptors
     n_fft = 1024
-    stft_complex = librosa.stft(y, n_fft=n_fft, hop_length=hop_length)
-    mag_spec = np.abs(stft_complex)
-    mask_h, mask_p = librosa.decompose.hpss(mag_spec, kernel_size=11, mask=True)
-    y_harmonic = librosa.istft(stft_complex * mask_h, n_fft=n_fft, hop_length=hop_length, length=len(y)).astype(np.float32)
-    del mask_h
-    y_percussive = librosa.istft(stft_complex * mask_p, n_fft=n_fft, hop_length=hop_length, length=len(y)).astype(np.float32)
-    del stft_complex, mask_p
+
+    y_harmonic, y_percussive = _chunked_hpss(y, sr, n_fft=n_fft, hop_length=hop_length)
+    mag_spec = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=hop_length))
 
     rms = librosa.feature.rms(S=mag_spec, frame_length=n_fft, hop_length=hop_length)[0]
     rms_db = 20.0 * np.log10(np.maximum(rms, eps))

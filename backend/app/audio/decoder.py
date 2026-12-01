@@ -159,17 +159,28 @@ def probe_audio_metadata(file_path: Path) -> tuple[float, int, int]:
 
 
 def load_audio_mono(file_path: Path, target_sr: int = 22050, max_seconds: float | None = None) -> tuple[np.ndarray, int]:
-    """Load audio as float32 mono array using soundfile/librosa, PyAV, or ffmpeg fallback."""
+    """Load audio as float32 mono array using soundfile, PyAV, librosa, or ffmpeg fallback."""
+    try:
+        info = sf.info(str(file_path))
+        if info.samplerate == target_sr:
+            frames_to_read = int(max_seconds * target_sr) if max_seconds is not None else -1
+            data, sr = sf.read(str(file_path), frames=frames_to_read, dtype="float32", always_2d=True)
+            mono = np.mean(data, axis=1)
+            if mono.size > 0:
+                return mono.astype(np.float32), int(sr)
+    except Exception:
+        pass
+
+    pyav_res = _decode_with_pyav(file_path, target_sr=target_sr, mono=True, max_seconds=max_seconds)
+    if pyav_res is not None and pyav_res[0].size > 0:
+        return pyav_res
+
     try:
         y, sr = librosa.load(str(file_path), sr=target_sr, mono=True, duration=max_seconds)
         if y.size > 0:
             return y.astype(np.float32), int(sr)
     except Exception as exc:
         logger.info("librosa.load fallback for %s (%s)", file_path.name, exc)
-
-    pyav_res = _decode_with_pyav(file_path, target_sr=target_sr, mono=True, max_seconds=max_seconds)
-    if pyav_res is not None and pyav_res[0].size > 0:
-        return pyav_res
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp:
         cmd = [
