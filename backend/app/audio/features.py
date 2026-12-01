@@ -7,11 +7,18 @@ import numpy as np
 def extract_core_features(y: np.ndarray, sr: int) -> dict[str, Any]:
     """Extract real spectral, harmonic/percussive, loudness, and dynamic range features."""
     eps = 1e-9
-    hop_length = 512
+    hop_length = 1024
 
-    y_harmonic, y_percussive = librosa.effects.hpss(y)
+    # Compute STFT once and reuse magnitude spectrogram across all spectral descriptors
+    stft_complex = librosa.stft(y, n_fft=2048, hop_length=hop_length)
+    mag_spec = np.abs(stft_complex)
+    mask_h, mask_p = librosa.decompose.hpss(mag_spec, kernel_size=17, mask=True)
+    y_harmonic = librosa.istft(stft_complex * mask_h, hop_length=hop_length, length=len(y)).astype(np.float32)
+    del mask_h
+    y_percussive = librosa.istft(stft_complex * mask_p, hop_length=hop_length, length=len(y)).astype(np.float32)
+    del stft_complex, mask_p
 
-    rms = librosa.feature.rms(y=y, hop_length=hop_length)[0]
+    rms = librosa.feature.rms(S=mag_spec, hop_length=hop_length)[0]
     rms_db = 20.0 * np.log10(np.maximum(rms, eps))
     integrated_rms = float(np.sqrt(np.mean(np.square(y)) + eps))
     integrated_db = float(20.0 * np.log10(max(integrated_rms, eps)))
@@ -30,12 +37,13 @@ def extract_core_features(y: np.ndarray, sr: int) -> dict[str, Any]:
     else:
         dynamic_range_db = round(crest_factor_db, 2)
 
-    spectral_centroid = librosa.feature.spectral_centroid(y=y, sr=sr, hop_length=hop_length)[0]
-    spectral_rolloff = librosa.feature.spectral_rolloff(y=y, sr=sr, hop_length=hop_length)[0]
-    spectral_bandwidth = librosa.feature.spectral_bandwidth(y=y, sr=sr, hop_length=hop_length)[0]
-    spectral_flatness = librosa.feature.spectral_flatness(y=y, hop_length=hop_length)[0]
+    spectral_centroid = librosa.feature.spectral_centroid(S=mag_spec, sr=sr)[0]
+    spectral_rolloff = librosa.feature.spectral_rolloff(S=mag_spec, sr=sr)[0]
+    spectral_bandwidth = librosa.feature.spectral_bandwidth(S=mag_spec, sr=sr)[0]
+    spectral_flatness = librosa.feature.spectral_flatness(S=mag_spec)[0]
     zcr = librosa.feature.zero_crossing_rate(y=y, hop_length=hop_length)[0]
-    mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13, hop_length=hop_length)
+    mel_spec = librosa.feature.melspectrogram(S=np.square(mag_spec), sr=sr)
+    mfcc = librosa.feature.mfcc(S=librosa.power_to_db(mel_spec), sr=sr, n_mfcc=13)
 
     harm_energy = float(np.mean(np.square(y_harmonic)))
     perc_energy = float(np.mean(np.square(y_percussive)))

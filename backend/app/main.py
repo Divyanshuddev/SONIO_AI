@@ -11,7 +11,12 @@ from app.api.routes_system import router as system_router
 from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.core.rate_limit import RateLimitMiddleware
-from app.models.database import cleanup_expired_audio, close_db, init_db
+from app.models.database import (
+    cleanup_expired_audio,
+    close_db,
+    init_db,
+    mark_interrupted_jobs_failed,
+)
 from app.workers.job_manager import job_manager
 
 setup_logging()
@@ -21,6 +26,9 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    interrupted = mark_interrupted_jobs_failed()
+    if interrupted:
+        logger.warning("Marked %d interrupted analysis jobs as failed on startup.", interrupted)
     removed = cleanup_expired_audio()
     if removed:
         logger.info("Cleaned up %d expired audio files on startup.", removed)

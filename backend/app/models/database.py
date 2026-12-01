@@ -547,6 +547,26 @@ def delete_analysis_record(analysis_id: str) -> dict[str, Any] | None:
     return {"record": record, "stem_paths": stem_paths}
 
 
+def mark_interrupted_jobs_failed() -> int:
+    """Mark any orphaned queued/processing jobs from a previous crash/restart as failed."""
+    now = utc_now_iso()
+    msg = "Analysis worker was interrupted by server restart. Please click Retry or re-upload."
+    with get_conn() as conn:
+        cur = conn.execute(
+            _adapt_sql(
+                """
+                UPDATE analyses
+                SET status = 'failed',
+                    error_message = ?,
+                    updated_at = ?
+                WHERE status IN ('queued', 'processing')
+                """
+            ),
+            (msg, now),
+        )
+        return getattr(cur, "rowcount", 0) or 0
+
+
 def cleanup_expired_audio() -> int:
     now = utc_now_iso()
     removed = 0

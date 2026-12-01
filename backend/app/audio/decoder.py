@@ -196,6 +196,25 @@ def load_audio_mono(file_path: Path, target_sr: int = 22050, max_seconds: float 
 
 def load_audio_stereo(file_path: Path, target_sr: int = 44100, max_seconds: float | None = None) -> tuple[np.ndarray, int]:
     """Load audio as shape (2, N) float32 stereo array for production & Demucs."""
+    # Fast low-memory soundfile path when already at target_sr (e.g. WAV/FLAC)
+    try:
+        info = sf.info(str(file_path))
+        if info.samplerate == target_sr:
+            frames_to_read = int(max_seconds * target_sr) if max_seconds is not None else -1
+            data, sr = sf.read(str(file_path), frames=frames_to_read, dtype="float32", always_2d=True)
+            if data.shape[1] == 1:
+                stereo = np.repeat(data.T, 2, axis=0)
+            else:
+                stereo = data[:, :2].T
+            return stereo.astype(np.float32), int(sr)
+    except Exception:
+        pass
+
+    # Low-memory C-level PyAV decode + resample (avoids double-buffering in Python)
+    pyav_res = _decode_with_pyav(file_path, target_sr=target_sr, mono=False, max_seconds=max_seconds)
+    if pyav_res is not None and pyav_res[0].size > 0:
+        return pyav_res
+
     try:
         data, sr = sf.read(str(file_path), dtype="float32", always_2d=True)
         if max_seconds is not None:
@@ -214,10 +233,6 @@ def load_audio_stereo(file_path: Path, target_sr: int = 44100, max_seconds: floa
         return stereo.astype(np.float32), int(sr)
     except Exception:
         pass
-
-    pyav_res = _decode_with_pyav(file_path, target_sr=target_sr, mono=False, max_seconds=max_seconds)
-    if pyav_res is not None and pyav_res[0].size > 0:
-        return pyav_res
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp:
         cmd = [
