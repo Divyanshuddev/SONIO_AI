@@ -64,7 +64,7 @@ def analyze_music_theory(
     duration: float,
 ) -> dict[str, Any]:
     """Estimate key, scale, chord progression timeline, melody contour, and bassline."""
-    hop_length = 512
+    hop_length = 1024
     chroma = librosa.feature.chroma_cqt(y=y_harmonic, sr=sr, hop_length=hop_length)
     chroma_sum = np.mean(chroma, axis=1)
     if np.linalg.norm(chroma_sum) > 0:
@@ -305,6 +305,7 @@ def analyze_music_theory(
         "scale_type": best_scale,
         "key_confidence": key_conf,
         "sub_bass_ratio": sub_bass_ratio,
+        "chroma": chroma,
         "music_theory": {
             "transcription_disclaimer": (
                 "Estimated audio transcription derived from CQT chroma profiles and YIN "

@@ -12,14 +12,28 @@ def analyze_song_structure(
     duration: float,
     beat_positions: list[float],
     instruments: list[dict[str, Any]],
+    *,
+    rms: np.ndarray | None = None,
+    mfcc: np.ndarray | None = None,
+    chroma: np.ndarray | None = None,
+    centroid: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Detect song sections using MFCC/chroma novelty curve and RMS energy transitions."""
     hop = 1024
-    rms = librosa.feature.rms(y=y, hop_length=hop)[0]
-    mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13, hop_length=hop)
-    chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop)
-    centroid = librosa.feature.spectral_centroid(y=y, sr=sr, hop_length=hop)[0]
-    frame_times = librosa.frames_to_time(np.arange(rms.size), sr=sr, hop_length=hop)
+    if rms is None:
+        rms = librosa.feature.rms(y=y, hop_length=hop)[0]
+    if mfcc is None:
+        mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=13, hop_length=hop)
+    if chroma is None:
+        chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop)
+    if centroid is None:
+        centroid = librosa.feature.spectral_centroid(y=y, sr=sr, hop_length=hop)[0]
+    n_frames = min(rms.size, mfcc.shape[1], chroma.shape[1], centroid.size)
+    rms = rms[:n_frames]
+    mfcc = mfcc[:, :n_frames]
+    chroma = chroma[:, :n_frames]
+    centroid = centroid[:n_frames]
+    frame_times = librosa.frames_to_time(np.arange(n_frames), sr=sr, hop_length=hop)
 
     # Combine normalized MFCC & chroma deltas into a timbral/harmonic novelty curve
     feats = np.vstack([

@@ -9,16 +9,17 @@ def extract_core_features(y: np.ndarray, sr: int) -> dict[str, Any]:
     eps = 1e-9
     hop_length = 1024
 
-    # Compute STFT once and reuse magnitude spectrogram across all spectral descriptors
-    stft_complex = librosa.stft(y, n_fft=2048, hop_length=hop_length)
+    # Compute STFT once (n_fft=1024, hop=1024) and reuse magnitude spectrogram across all descriptors
+    n_fft = 1024
+    stft_complex = librosa.stft(y, n_fft=n_fft, hop_length=hop_length)
     mag_spec = np.abs(stft_complex)
-    mask_h, mask_p = librosa.decompose.hpss(mag_spec, kernel_size=17, mask=True)
-    y_harmonic = librosa.istft(stft_complex * mask_h, hop_length=hop_length, length=len(y)).astype(np.float32)
+    mask_h, mask_p = librosa.decompose.hpss(mag_spec, kernel_size=11, mask=True)
+    y_harmonic = librosa.istft(stft_complex * mask_h, n_fft=n_fft, hop_length=hop_length, length=len(y)).astype(np.float32)
     del mask_h
-    y_percussive = librosa.istft(stft_complex * mask_p, hop_length=hop_length, length=len(y)).astype(np.float32)
+    y_percussive = librosa.istft(stft_complex * mask_p, n_fft=n_fft, hop_length=hop_length, length=len(y)).astype(np.float32)
     del stft_complex, mask_p
 
-    rms = librosa.feature.rms(S=mag_spec, hop_length=hop_length)[0]
+    rms = librosa.feature.rms(S=mag_spec, frame_length=n_fft, hop_length=hop_length)[0]
     rms_db = 20.0 * np.log10(np.maximum(rms, eps))
     integrated_rms = float(np.sqrt(np.mean(np.square(y)) + eps))
     integrated_db = float(20.0 * np.log10(max(integrated_rms, eps)))
@@ -37,12 +38,12 @@ def extract_core_features(y: np.ndarray, sr: int) -> dict[str, Any]:
     else:
         dynamic_range_db = round(crest_factor_db, 2)
 
-    spectral_centroid = librosa.feature.spectral_centroid(S=mag_spec, sr=sr)[0]
-    spectral_rolloff = librosa.feature.spectral_rolloff(S=mag_spec, sr=sr)[0]
-    spectral_bandwidth = librosa.feature.spectral_bandwidth(S=mag_spec, sr=sr)[0]
+    spectral_centroid = librosa.feature.spectral_centroid(S=mag_spec, sr=sr, n_fft=n_fft)[0]
+    spectral_rolloff = librosa.feature.spectral_rolloff(S=mag_spec, sr=sr, n_fft=n_fft)[0]
+    spectral_bandwidth = librosa.feature.spectral_bandwidth(S=mag_spec, sr=sr, n_fft=n_fft)[0]
     spectral_flatness = librosa.feature.spectral_flatness(S=mag_spec)[0]
-    zcr = librosa.feature.zero_crossing_rate(y=y, hop_length=hop_length)[0]
-    mel_spec = librosa.feature.melspectrogram(S=np.square(mag_spec), sr=sr)
+    zcr = librosa.feature.zero_crossing_rate(y=y, frame_length=n_fft, hop_length=hop_length)[0]
+    mel_spec = librosa.feature.melspectrogram(S=np.square(mag_spec), sr=sr, n_fft=n_fft)
     mfcc = librosa.feature.mfcc(S=librosa.power_to_db(mel_spec), sr=sr, n_mfcc=13)
 
     harm_energy = float(np.mean(np.square(y_harmonic)))
@@ -58,6 +59,7 @@ def extract_core_features(y: np.ndarray, sr: int) -> dict[str, Any]:
         "y_percussive": y_percussive,
         "rms": rms,
         "mfcc": mfcc,
+        "spectral_centroid": spectral_centroid,
         "hop_length": hop_length,
         "integrated_lufs_approx": lufs_approx,
         "peak_db": peak_db,

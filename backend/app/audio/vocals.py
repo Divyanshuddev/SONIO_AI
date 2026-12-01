@@ -8,6 +8,19 @@ import numpy as np
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+_whisper_model_cache: dict[str, Any] = {}
+
+
+def _get_whisper_model(model_size: str):
+    if model_size not in _whisper_model_cache:
+        from faster_whisper import WhisperModel
+
+        _whisper_model_cache[model_size] = WhisperModel(
+            model_size,
+            device="cpu",
+            compute_type="int8",
+        )
+    return _whisper_model_cache[model_size]
 
 
 def analyze_vocals(
@@ -113,13 +126,7 @@ def analyze_vocals(
 
     if settings.WHISPER_ENABLED and presence_ratio >= 0.06:
         try:
-            from faster_whisper import WhisperModel
-
-            model = WhisperModel(
-                settings.WHISPER_MODEL_SIZE,
-                device="cpu",
-                compute_type="int8",
-            )
+            model = _get_whisper_model(settings.WHISPER_MODEL_SIZE)
             seg_iter, _info = model.transcribe(
                 str(audio_path),
                 beam_size=1,

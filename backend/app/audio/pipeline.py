@@ -109,10 +109,18 @@ def run_full_analysis_pipeline(
         74,
     )
 
-    # 6. Identifying song structure
+    # 6. Identifying song structure (reuse precomputed RMS, MFCC, chroma, centroid)
     mark_stage(5, "in_progress", "Segmenting song sections via timbral novelty & energy...", 78)
     structure = analyze_song_structure(
-        y_mono, sr_mono, duration, rhythm["beat_positions"], instruments
+        y_mono,
+        sr_mono,
+        duration,
+        rhythm["beat_positions"],
+        instruments,
+        rms=features["rms"],
+        mfcc=features["mfcc"],
+        chroma=theory_res["chroma"],
+        centroid=features["spectral_centroid"],
     )
     mark_stage(5, "completed", f"Segmented into {structure['section_count']} sections.", 83)
 
