@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Loader2, RefreshCw, WifiOff } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { ProcessingTimeline } from "@/components/analysis/ProcessingTimeline";
@@ -17,6 +17,7 @@ function AnalysisDetailContent() {
   const [job, setJob] = useState<AnalysisJob | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [networkWarning, setNetworkWarning] = useState<string | null>(null);
 
   const loadJob = useCallback(async () => {
     if (!analysisId) return;
@@ -59,39 +60,64 @@ function AnalysisDetailContent() {
     };
   }, [analysisId]);
 
+  const jobStatus = job?.status;
+
   useEffect(() => {
-    if (!job || (job.status !== "queued" && job.status !== "processing")) {
+    if (jobStatus !== "queued" && jobStatus !== "processing") {
       return;
     }
-    const timer = setInterval(async () => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let failures = 0;
+
+    const poll = async () => {
+      if (!active) return;
       try {
         const st = await api.getAnalysisStatus(analysisId);
+        if (!active) return;
+        failures = 0;
+        setNetworkWarning(null);
+
         if (st.status === "completed") {
           const full = await api.getAnalysis(analysisId);
-          setJob(full);
-        } else {
-          setJob((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  status: st.status,
-                  current_stage: st.current_stage,
-                  progress: st.progress,
-                  stage_details: st.stage_details,
-                  error_message: st.error_message,
-                  updated_at: st.updated_at,
-                  completed_at: st.completed_at,
-                }
-              : prev
+          if (active) setJob(full);
+          return;
+        }
+        setJob((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: st.status,
+                current_stage: st.current_stage,
+                progress: st.progress,
+                stage_details: st.stage_details,
+                error_message: st.error_message,
+                updated_at: st.updated_at,
+                completed_at: st.completed_at,
+              }
+            : prev
+        );
+        if (st.status === "failed") return;
+        timer = setTimeout(poll, 1200);
+      } catch {
+        if (!active) return;
+        failures += 1;
+        if (failures >= 2) {
+          setNetworkWarning(
+            "Connection interrupted (Wi-Fi, VPN, or browser TLS verifier changed). Retrying automatically — if it persists, refresh or restart your browser."
           );
         }
-      } catch {
-        // retry on next tick
+        const backoffMs = Math.min(15000, 1500 * Math.pow(2, Math.min(failures - 1, 3)));
+        timer = setTimeout(poll, backoffMs);
       }
-    }, 900);
+    };
 
-    return () => clearInterval(timer);
-  }, [analysisId, job]);
+    timer = setTimeout(poll, 1000);
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [analysisId, jobStatus]);
 
   return (
     <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
@@ -111,6 +137,23 @@ function AnalysisDetailContent() {
           <p className="mt-3 text-sm text-[#94A3B8]">
             Connecting to SONIQ AI analysis worker...
           </p>
+        </div>
+      )}
+
+      {!loading && networkWarning && (
+        <div className="studio-card p-4 border-[#F59E0B]/40 bg-[#F59E0B]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-[#FBBF24]">
+          <div className="flex items-start gap-2.5">
+            <WifiOff className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{networkWarning}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadJob()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B]/40 bg-[#10121A] px-3 py-1.5 text-xs font-medium text-[#F8FAFC] hover:border-[#F59E0B] shrink-0"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry Now
+          </button>
         </div>
       )}
 

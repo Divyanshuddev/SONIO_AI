@@ -52,10 +52,34 @@ async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(resolveApiUrl(path), {
-    ...options,
-    headers,
-  });
+  const method = (options.method || "GET").toUpperCase();
+  const maxAttempts = method === "GET" ? 3 : 1;
+  let res: Response | null = null;
+  let lastNetworkError: unknown = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      res = await fetch(resolveApiUrl(path), {
+        ...options,
+        headers,
+      });
+      lastNetworkError = null;
+      break;
+    } catch (err) {
+      lastNetworkError = err;
+      if (attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+      }
+    }
+  }
+
+  if (!res) {
+    const baseMsg =
+      lastNetworkError instanceof Error ? lastNetworkError.message : "Network error";
+    throw new Error(
+      `Unable to reach backend (${baseMsg}). Check your connection or refresh the browser if your network/VPN changed.`
+    );
+  }
 
   if (!res.ok) {
     let message = `Request failed (${res.status})`;

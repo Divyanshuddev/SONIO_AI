@@ -59,20 +59,38 @@ export function StemMixer({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  // Poll stem status while queued/processing
+  // Poll stem status while queued/processing with backoff on network errors
   useEffect(() => {
     if (stemState.status !== "queued" && stemState.status !== "processing") {
       return;
     }
-    const timer = setInterval(async () => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let failures = 0;
+
+    const poll = async () => {
+      if (!active) return;
       try {
         const latest = await api.getStems(analysisId);
+        if (!active) return;
+        failures = 0;
         setStemState(latest);
+        if (latest.status === "queued" || latest.status === "processing") {
+          timer = setTimeout(poll, 1800);
+        }
       } catch {
-        // ignore transient poll hiccup
+        if (!active) return;
+        failures += 1;
+        const backoffMs = Math.min(15000, 2000 * Math.pow(2, Math.min(failures - 1, 3)));
+        timer = setTimeout(poll, backoffMs);
       }
-    }, 1500);
-    return () => clearInterval(timer);
+    };
+
+    timer = setTimeout(poll, 1500);
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
   }, [analysisId, stemState.status]);
 
   // Apply mute/solo/volume across all stem audio elements
