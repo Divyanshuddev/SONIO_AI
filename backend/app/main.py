@@ -11,7 +11,7 @@ from app.api.routes_system import router as system_router
 from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.core.rate_limit import RateLimitMiddleware
-from app.models.database import cleanup_expired_audio, init_db
+from app.models.database import cleanup_expired_audio, close_db, init_db
 from app.workers.job_manager import job_manager
 
 setup_logging()
@@ -26,6 +26,7 @@ async def lifespan(_app: FastAPI):
         logger.info("Cleaned up %d expired audio files on startup.", removed)
     yield
     job_manager.shutdown()
+    close_db()
 
 
 app = FastAPI(

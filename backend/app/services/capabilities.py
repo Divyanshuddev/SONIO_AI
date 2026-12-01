@@ -13,6 +13,7 @@ def get_system_capabilities() -> dict[str, Any]:
     return {
         "open_source": True,
         "auth_required": False,
+        "database_mode": "neon-postgres" if settings.postgres_enabled else "sqlite",
         "storage_mode": "local",
         "demucs_available": demucs_ok,
         "demucs_models": ["htdemucs", "htdemucs_6s"] if demucs_ok else [],

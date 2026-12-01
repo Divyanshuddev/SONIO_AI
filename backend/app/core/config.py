@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
     CORS_ORIGIN_REGEX: str = r"https://.*\.vercel\.app"
 
+    DATABASE_URL: str = ""
     DATA_DIR: str = "./data"
     MAX_UPLOAD_MB: int = 100
     RETENTION_HOURS: int = 168
@@ -29,6 +30,20 @@ class Settings(BaseSettings):
     WHISPER_MODEL_SIZE: str = "base"
 
     FRONTEND_URL: str = "http://localhost:3000"
+
+    @property
+    def postgres_enabled(self) -> bool:
+        return self.DATABASE_URL.strip().startswith(("postgres://", "postgresql://"))
+
+    @property
+    def normalized_database_url(self) -> str:
+        url = self.DATABASE_URL.strip()
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://") :]
+        if "neon.tech" in url and "sslmode=" not in url:
+            sep = "&" if "?" in url else "?"
+            url = f"{url}{sep}sslmode=require"
+        return url
 
     @property
     def cors_origins_list(self) -> list[str]:

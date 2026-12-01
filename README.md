@@ -40,7 +40,7 @@ SONIQ AI is an open-source, production-quality music analysis platform that comb
 - **Demucs 4** (`htdemucs` / `htdemucs_6s`) — neural stem separation
 - **Faster-Whisper** — ASR vocal transcription
 - **ReportLab** — PDF report generation
-- **SQLite WAL** — lightweight zero-config job & metadata store
+- **Neon PostgreSQL (`psycopg` + `psycopg_pool`)** — Serverless Postgres persistence in production (falls back to **SQLite WAL** locally when `DATABASE_URL` is unset)
 
 > **Note — Essentia:** No pre-built `essentia` wheel exists for CPython 3.11 on Linux. All MIR tasks run using Librosa and SciPy.
 
@@ -91,7 +91,8 @@ This repository includes a root [`render.yaml`](render.yaml) Render Blueprint:
    - **Build Command**: `pip install --upgrade pip && pip install uv && uv sync --frozen --no-dev`
    - **Start Command**: `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`
    - **Health Check Path**: `/health`
-4. Set `FRONTEND_URL` to your deployed Vercel URL (e.g. `https://soniq-ai.vercel.app`). `CORS_ORIGIN_REGEX=https://.*\.vercel\.app` is already configured so Vercel preview and production URLs work out of the box.
+4. Set `DATABASE_URL` in Render to your **Neon PostgreSQL pooled connection string** (`-pooler` hostname with `?sslmode=require`, e.g. `postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require`). Tables (`audio_files`, `analyses`, `stems`) are auto-created on startup.
+5. Set `FRONTEND_URL` to your deployed Vercel URL (e.g. `https://soniq-ai.vercel.app`). `CORS_ORIGIN_REGEX=https://.*\.vercel\.app` is already configured so Vercel preview and production URLs work out of the box.
 
 > **Render Memory Tip:** PyTorch + Demucs + Whisper models use ~1.5–2.5 GB RAM. `render.yaml` defaults to `plan: standard` (2 GB RAM) and `WHISPER_MODEL_SIZE=tiny` with `MAX_WORKERS=1`. If running on a 512 MB tier, set `WHISPER_ENABLED=false` to avoid OOM errors.
 

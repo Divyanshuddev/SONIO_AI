@@ -16,6 +16,8 @@ services:
         value: 0.0.0.0
       - key: DATA_DIR
         value: /tmp/soniq-data
+      - key: DATABASE_URL
+        sync: false
       - key: MAX_UPLOAD_MB
         value: "100"
       - key: RETENTION_HOURS

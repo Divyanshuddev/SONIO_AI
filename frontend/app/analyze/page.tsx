@@ -55,9 +55,13 @@ export default function AnalyzePage() {
             />
             <CapPill
               icon={Download}
-              label="Open Access & Export"
-              value="No Login Required"
-              detail={`PDF, JSON, CSV & ZIP · Max ${capabilities.max_upload_mb} MB · ${capabilities.supported_formats.join("/")}`}
+              label="Database & Export"
+              value={
+                capabilities.database_mode === "neon-postgres"
+                  ? "Neon PostgreSQL"
+                  : "Local SQLite"
+              }
+              detail={`No login · PDF, JSON, CSV & ZIP · Max ${capabilities.max_upload_mb} MB`}
             />
           </div>
         )}
