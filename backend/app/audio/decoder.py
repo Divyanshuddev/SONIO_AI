@@ -9,15 +9,93 @@ import soundfile as sf
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_EXTENSIONS = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac"}
+SUPPORTED_EXTENSIONS = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac", ".opus", ".webm"}
 
 
 def is_supported_filename(filename: str) -> bool:
     return Path(filename).suffix.lower() in SUPPORTED_EXTENSIONS
 
 
+def _probe_with_pyav(file_path: Path) -> tuple[float, int, int] | None:
+    try:
+        import av
+
+        with av.open(str(file_path)) as container:
+            audio_streams = [s for s in container.streams if s.type == "audio"]
+            if not audio_streams:
+                return None
+            stream = audio_streams[0]
+            sample_rate = int(stream.rate or 44100)
+            channels = int(stream.channels or 2)
+            duration = 0.0
+            if container.duration is not None:
+                duration = float(container.duration) / 1_000_000.0
+            elif stream.duration is not None and stream.time_base is not None:
+                duration = float(stream.duration * stream.time_base)
+            if duration <= 0.0:
+                total_samples = 0
+                for frame in container.decode(stream):
+                    total_samples += frame.samples
+                if total_samples > 0:
+                    duration = total_samples / float(sample_rate)
+            if duration > 0.0:
+                return duration, sample_rate, channels
+    except Exception as exc:
+        logger.debug("PyAV probe fallback failed for %s: %s", file_path.name, exc)
+    return None
+
+
+def _decode_with_pyav(
+    file_path: Path,
+    target_sr: int,
+    mono: bool,
+    max_seconds: float | None = None,
+) -> tuple[np.ndarray, int] | None:
+    try:
+        import av
+
+        layout = "mono" if mono else "stereo"
+        resampler = av.AudioResampler(format="flt", layout=layout, rate=target_sr)
+        chunks: list[np.ndarray] = []
+        max_samples = int(max_seconds * target_sr) if max_seconds is not None else None
+        collected = 0
+
+        with av.open(str(file_path)) as container:
+            audio_streams = [s for s in container.streams if s.type == "audio"]
+            if not audio_streams:
+                return None
+            for frame in container.decode(audio_streams[0]):
+                for resampled in resampler.resample(frame):
+                    arr = resampled.to_ndarray()
+                    # shape: (channels, samples) or (1, samples * channels) for packed flt
+                    if arr.ndim == 2 and arr.shape[0] == 1 and not mono:
+                        arr = arr.reshape(-1, 2).T
+                    elif arr.ndim == 2 and mono and arr.shape[0] > 1:
+                        arr = np.mean(arr, axis=0, keepdims=True)
+                    chunks.append(arr.astype(np.float32))
+                    collected += arr.shape[-1]
+                    if max_samples is not None and collected >= max_samples:
+                        break
+                if max_samples is not None and collected >= max_samples:
+                    break
+
+        if not chunks:
+            return None
+        audio = np.concatenate(chunks, axis=-1)
+        if max_samples is not None:
+            audio = audio[..., :max_samples]
+        if mono:
+            return audio.reshape(-1).astype(np.float32), target_sr
+        if audio.shape[0] == 1:
+            audio = np.repeat(audio, 2, axis=0)
+        return audio[:2].astype(np.float32), target_sr
+    except Exception as exc:
+        logger.debug("PyAV decode fallback failed for %s: %s", file_path.name, exc)
+        return None
+
+
 def probe_audio_metadata(file_path: Path) -> tuple[float, int, int]:
-    """Return (duration_seconds, sample_rate, channels) using soundfile or ffprobe."""
+    """Return (duration_seconds, sample_rate, channels) using soundfile, PyAV, or ffprobe."""
     try:
         info = sf.info(str(file_path))
         if info.frames > 0 and info.samplerate > 0:
@@ -25,22 +103,32 @@ def probe_audio_metadata(file_path: Path) -> tuple[float, int, int]:
     except Exception:
         pass
 
+    pyav_meta = _probe_with_pyav(file_path)
+    if pyav_meta is not None:
+        return pyav_meta
+
     # Fallback via ffprobe for MP3 / M4A / AAC
-    cmd = [
-        "ffprobe",
-        "-v",
-        "error",
-        "-select_streams",
-        "a:0",
-        "-show_entries",
-        "stream=sample_rate,channels,duration",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1",
-        str(file_path),
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    try:
+        cmd = [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=sample_rate,channels,duration",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1",
+            str(file_path),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except FileNotFoundError as exc:
+        raise ValueError(
+            f"Unable to read audio metadata for '{file_path.name}'. Codec not supported without FFmpeg."
+        ) from exc
+
     if proc.returncode != 0:
         raise ValueError(
             f"Unable to read audio metadata for '{file_path.name}'. Ensure the file is a valid audio track."
@@ -71,13 +159,17 @@ def probe_audio_metadata(file_path: Path) -> tuple[float, int, int]:
 
 
 def load_audio_mono(file_path: Path, target_sr: int = 22050, max_seconds: float | None = None) -> tuple[np.ndarray, int]:
-    """Load audio as float32 mono array using soundfile or ffmpeg fallback."""
+    """Load audio as float32 mono array using soundfile/librosa, PyAV, or ffmpeg fallback."""
     try:
         y, sr = librosa.load(str(file_path), sr=target_sr, mono=True, duration=max_seconds)
         if y.size > 0:
             return y.astype(np.float32), int(sr)
     except Exception as exc:
-        logger.info("librosa.load fallback via ffmpeg for %s (%s)", file_path.name, exc)
+        logger.info("librosa.load fallback for %s (%s)", file_path.name, exc)
+
+    pyav_res = _decode_with_pyav(file_path, target_sr=target_sr, mono=True, max_seconds=max_seconds)
+    if pyav_res is not None and pyav_res[0].size > 0:
+        return pyav_res
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp:
         cmd = [
@@ -122,6 +214,10 @@ def load_audio_stereo(file_path: Path, target_sr: int = 44100, max_seconds: floa
         return stereo.astype(np.float32), int(sr)
     except Exception:
         pass
+
+    pyav_res = _decode_with_pyav(file_path, target_sr=target_sr, mono=False, max_seconds=max_seconds)
+    if pyav_res is not None and pyav_res[0].size > 0:
+        return pyav_res
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp:
         cmd = [

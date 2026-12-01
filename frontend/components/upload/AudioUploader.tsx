@@ -20,7 +20,16 @@ import {
 import { formatBytes, formatTime } from "@/lib/format";
 import type { AudioUploadResponse } from "@/types/analysis";
 
-const ALLOWED_EXTENSIONS = [".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac"];
+const ALLOWED_EXTENSIONS = [
+  ".mp3",
+  ".wav",
+  ".flac",
+  ".m4a",
+  ".ogg",
+  ".aac",
+  ".opus",
+  ".webm",
+];
 const MAX_SIZE_BYTES = 100 * 1024 * 1024;
 
 export function AudioUploader() {
@@ -110,10 +119,11 @@ export function AudioUploader() {
       <input
         ref={inputRef}
         type="file"
-        accept=".mp3,.wav,.flac,.m4a,.ogg,.aac,audio/*"
+        accept=".mp3,.wav,.flac,.m4a,.ogg,.aac,.opus,.webm,audio/*"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
+          e.target.value = "";
           if (file) void validateAndUpload(file);
         }}
       />
