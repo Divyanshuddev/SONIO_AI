@@ -18,7 +18,8 @@ def _make_wav_bytes(duration: float = 3.5, sr: int = 22050) -> bytes:
     return buf.getvalue()
 
 
-def test_health_and_capabilities():
+def test_health_and_capabilities(monkeypatch):
+    monkeypatch.setattr(settings, "DATABASE_URL", "")
     with TestClient(app) as client:
         r = client.get("/health")
         assert r.status_code == 200
@@ -46,6 +47,7 @@ def test_neon_postgres_url_normalization(monkeypatch):
 
 
 def test_open_upload_analysis_and_export(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "DATABASE_URL", "")
     monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(settings, "WHISPER_ENABLED", False)
 
