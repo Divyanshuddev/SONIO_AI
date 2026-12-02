@@ -69,13 +69,16 @@ class BackgroundJobManager:
             return
 
         def on_progress(stage: str, pct: int, stage_details: list[dict[str, Any]]) -> None:
-            update_analysis_progress(
-                analysis_id,
-                status="processing",
-                current_stage=stage,
-                progress=pct,
-                stage_details=stage_details,
-            )
+            try:
+                update_analysis_progress(
+                    analysis_id,
+                    status="processing",
+                    current_stage=stage,
+                    progress=pct,
+                    stage_details=stage_details,
+                )
+            except Exception as cb_exc:
+                logger.warning("Failed to persist stage %s progress for %s: %s", stage, analysis_id, cb_exc)
 
         try:
             report = run_full_analysis_pipeline(

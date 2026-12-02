@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     MAX_UPLOAD_MB: int = 100
     RETENTION_HOURS: int = 168
     RATE_LIMIT_PER_MINUTE: int = 120
-    MAX_WORKERS: int = 2
+    MAX_WORKERS: int = 1
 
     AI_DEVICE: str = "auto"
     DEMUCS_MODEL: str = "htdemucs"

@@ -154,9 +154,9 @@ def run_full_analysis_pipeline(
         )
     mark_stage(6, "completed", vocals["lyrics_status"], 93)
 
-    # 8. Generating final report (45s stereo window keeps peak RAM well under 512 MB)
+    # 8. Generating final report (25s stereo window keeps peak RAM well under 512 MB)
     mark_stage(7, "in_progress", "Estimating production mix characteristics & assembling report...", 97)
-    y_stereo, sr_stereo = load_audio_stereo(file_path, target_sr=32000, max_seconds=45.0)
+    y_stereo, sr_stereo = load_audio_stereo(file_path, target_sr=22050, max_seconds=25.0)
     production = analyze_production(y_mono, y_stereo, sr_mono, sr_stereo, features)
     del y_stereo
     gc.collect()

@@ -69,6 +69,7 @@ def extract_core_features(y: np.ndarray, sr: int) -> dict[str, Any]:
     zcr = librosa.feature.zero_crossing_rate(y=y, frame_length=n_fft, hop_length=hop_length)[0]
     mel_spec = librosa.feature.melspectrogram(S=np.square(mag_spec), sr=sr, n_fft=n_fft)
     mfcc = librosa.feature.mfcc(S=librosa.power_to_db(mel_spec), sr=sr, n_mfcc=13)
+    del mag_spec, mel_spec
 
     harm_energy = float(np.mean(np.square(y_harmonic)))
     perc_energy = float(np.mean(np.square(y_percussive)))
