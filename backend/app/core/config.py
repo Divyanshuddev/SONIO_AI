@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(".env", "../.env", "../.env.local"),
+        env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -26,8 +26,10 @@ class Settings(BaseSettings):
 
     AI_DEVICE: str = "auto"
     DEMUCS_MODEL: str = "htdemucs"
-    WHISPER_ENABLED: bool = True
-    WHISPER_MODEL_SIZE: str = "base"
+    ANALYSIS_SAMPLE_RATE: int = 12000
+    MAX_ANALYSIS_SECONDS: int = 120
+    WHISPER_ENABLED: bool = False
+    WHISPER_MODEL_SIZE: str = "tiny"
 
     FRONTEND_URL: str = "http://localhost:3000"
 
@@ -40,9 +42,6 @@ class Settings(BaseSettings):
         url = self.DATABASE_URL.strip()
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://") :]
-        if "neon.tech" in url and "sslmode=" not in url:
-            sep = "&" if "?" in url else "?"
-            url = f"{url}{sep}sslmode=require"
         return url
 
     @property

@@ -30,6 +30,10 @@ services:
         value: cpu
       - key: DEMUCS_MODEL
         value: htdemucs
+      - key: ANALYSIS_SAMPLE_RATE
+        value: "12000"
+      - key: MAX_ANALYSIS_SECONDS
+        value: "120"
       - key: WHISPER_ENABLED
         value: "false"
       - key: WHISPER_MODEL_SIZE

@@ -293,7 +293,7 @@ export interface HistoryItem {
 export interface SystemCapabilities {
   open_source: boolean;
   auth_required: boolean;
-  database_mode?: "neon-postgres" | "sqlite";
+  database_mode?: "postgresql" | "sqlite";
   storage_mode: "local";
   demucs_available: boolean;
   demucs_models: string[];

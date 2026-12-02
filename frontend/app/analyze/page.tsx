@@ -57,8 +57,8 @@ export default function AnalyzePage() {
               icon={Download}
               label="Database & Export"
               value={
-                capabilities.database_mode === "neon-postgres"
-                  ? "Neon PostgreSQL"
+                capabilities.database_mode === "postgresql"
+                  ? "PostgreSQL"
                   : "Local SQLite"
               }
               detail={`No login · PDF, JSON, CSV & ZIP · Max ${capabilities.max_upload_mb} MB`}

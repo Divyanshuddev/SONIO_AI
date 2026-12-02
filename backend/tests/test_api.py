@@ -30,20 +30,22 @@ def test_health_and_capabilities(monkeypatch):
         data = caps.json()
         assert data["open_source"] is True
         assert data["auth_required"] is False
-        assert data["database_mode"] in ("sqlite", "neon-postgres")
+        assert data["database_mode"] in ("sqlite", "postgresql")
         assert data["demucs_available"] is True
         assert "WAV" in data["supported_formats"]
 
 
-def test_neon_postgres_url_normalization(monkeypatch):
+def test_railway_postgres_url_normalization(monkeypatch):
     monkeypatch.setattr(
         settings,
         "DATABASE_URL",
-        "postgres://user:pass@ep-cool-lab-123-pooler.us-east-2.aws.neon.tech/neondb",
+        "postgres://postgres:secret@postgres.railway.internal:5432/railway",
     )
     assert settings.postgres_enabled is True
-    assert settings.normalized_database_url.startswith("postgresql://")
-    assert "sslmode=require" in settings.normalized_database_url
+    assert (
+        settings.normalized_database_url
+        == "postgresql://postgres:secret@postgres.railway.internal:5432/railway"
+    )
 
 
 def test_open_upload_analysis_and_export(tmp_path, monkeypatch):

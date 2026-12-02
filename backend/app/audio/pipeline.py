@@ -19,6 +19,7 @@ from app.audio.rhythm import analyze_rhythm
 from app.audio.structure import analyze_song_structure
 from app.audio.theory import analyze_music_theory
 from app.audio.vocals import analyze_vocals
+from app.core.config import settings
 
 ANALYSIS_STAGES = [
     ("decoding", "Decoding audio"),
@@ -72,10 +73,15 @@ def run_full_analysis_pipeline(
         stages[idx]["message"] = message
         progress_callback(stages[idx]["stage"], progress, stages)
 
-    # 1. Decoding audio (16 kHz mono for low-RAM MIR; stereo loaded only for Stage 8 production)
+    # 1. Decoding audio (configurable SR/window for low-RAM hosts; full duration still probed)
     mark_stage(0, "in_progress", "Loading and decoding audio waveform...", 8)
     duration, orig_sr, orig_channels = probe_audio_metadata(file_path)
-    y_mono, sr_mono = load_audio_mono(file_path, target_sr=16000, max_seconds=360.0)
+    analysis_duration = min(duration, float(settings.MAX_ANALYSIS_SECONDS))
+    y_mono, sr_mono = load_audio_mono(
+        file_path,
+        target_sr=settings.ANALYSIS_SAMPLE_RATE,
+        max_seconds=float(settings.MAX_ANALYSIS_SECONDS),
+    )
     waveform_peaks = compute_waveform_peaks(y_mono, num_bins=180)
     mark_stage(0, "completed", f"Decoded {duration:.1f}s ({orig_sr} Hz, {orig_channels}ch).", 15)
 
@@ -87,20 +93,20 @@ def run_full_analysis_pipeline(
     # 3. Detecting instruments
     mark_stage(2, "in_progress", "Profiling harmonic/percussive frequency bands & transients...", 40)
     instruments, inst_note = detect_instruments(
-        y_mono, features["y_harmonic"], features["y_percussive"], sr_mono, duration
+        y_mono, features["y_harmonic"], features["y_percussive"], sr_mono, analysis_duration
     )
     mark_stage(2, "completed", f"Identified {len(instruments)} acoustic instrument layers.", 48)
 
     # 4. Analyzing rhythm
     mark_stage(3, "in_progress", "Tracking tempo, beats, downbeats, and groove swing...", 56)
-    rhythm = analyze_rhythm(y_mono, features["y_percussive"], sr_mono, duration)
+    rhythm = analyze_rhythm(y_mono, features["y_percussive"], sr_mono, analysis_duration)
     features.pop("y_percussive", None)
     mark_stage(3, "completed", f"Tempo {rhythm['bpm']} BPM ({rhythm['time_signature']}).", 62)
 
     # 5. Detecting key and chords
     mark_stage(4, "in_progress", "Computing CQT chroma, key signature, chords, and melody...", 68)
     theory_res = analyze_music_theory(
-        features["y_harmonic"], sr_mono, rhythm["beat_positions"], duration
+        features["y_harmonic"], sr_mono, rhythm["beat_positions"], analysis_duration
     )
     mark_stage(
         4,
@@ -114,7 +120,7 @@ def run_full_analysis_pipeline(
     structure = analyze_song_structure(
         y_mono,
         sr_mono,
-        duration,
+        analysis_duration,
         rhythm["beat_positions"],
         instruments,
         rms=features["rms"],
@@ -129,7 +135,7 @@ def run_full_analysis_pipeline(
 
     # 7. Analyzing vocals
     mark_stage(6, "in_progress", "Analyzing vocal band prominence & Whisper transcription...", 88)
-    vocals = analyze_vocals(file_path, features["y_harmonic"], sr_mono, duration)
+    vocals = analyze_vocals(file_path, features["y_harmonic"], sr_mono, analysis_duration)
     features.pop("y_harmonic", None)
     gc.collect()
     if vocals["vocals_detected"]:

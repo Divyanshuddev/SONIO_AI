@@ -86,7 +86,7 @@ def get_conn() -> Iterator[Any]:
 
 def init_db() -> None:
     if _is_postgres():
-        logger.info("Initializing Neon PostgreSQL schema...")
+        logger.info("Initializing PostgreSQL schema...")
         with get_conn() as conn:
             conn.execute(
                 """
